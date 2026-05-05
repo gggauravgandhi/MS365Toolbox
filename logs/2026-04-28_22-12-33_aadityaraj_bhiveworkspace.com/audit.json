@@ -1,0 +1,261 @@
+{
+  "schemaVersion": "1.0",
+  "runId": "a35962e1-b698-4cb2-9a2d-373ee2117f77",
+  "tool": {
+    "name": "ITOps Offboarding Console",
+    "version": "1.0.0"
+  },
+  "startedAt": "2026-04-28T16:42:33.9468830Z",
+  "completedAt": "2026-04-28T16:42:49.8838790Z",
+  "durationMs": -19784063.004,
+  "dryRun": true,
+  "flow": "v1",
+  "initiator": {
+    "upn": "gaurav@bhiveworkspace.com",
+    "displayName": "gaurav@bhiveworkspace.com",
+    "tenantId": "696e5350-ad97-4434-9554-59207481a1ed",
+    "tenantName": "BHIVE Group"
+  },
+  "target": {
+    "upn": "aadityaraj@bhiveworkspace.com",
+    "id": "8c59abf8-2bd6-46d6-b1f5-4f1dee707cce",
+    "displayName": "Aaditya Raj [Offboarded]",
+    "manager": {
+      "id": "0c68bf1c-699e-4ba4-92e5-3d36a7292652",
+      "upn": "rohitparab@bhiveworkspace.com",
+      "displayName": "Rohit Parab"
+    },
+    "department": "Technology"
+  },
+  "delegateTarget": {
+    "upn": "archives@bhiveworkspace.com",
+    "id": "c61331c7-7575-451b-98c3-b07cbc8bc878",
+    "displayName": "Archives"
+  },
+  "metadataSnapshot": {
+    "groups": [
+      {
+        "id": "4e819ec9-e00c-4e85-85ca-00a15fa38da2",
+        "displayName": "All Users",
+        "odataType": "#microsoft.graph.group",
+        "groupTypes": "DynamicMembership",
+        "mailEnabled": false,
+        "securityEnabled": true
+      }
+    ],
+    "licenses": [],
+    "adminRoles": [],
+    "mfaMethods": [
+      {
+        "id": "28c10230-6103-485e-b985-444c60001490",
+        "type": "#microsoft.graph.passwordAuthenticationMethod"
+      }
+    ],
+    "mailbox": {
+      "displayName": "Aaditya Raj [Offboarded]",
+      "primarySmtpAddress": "aadityaraj@bhiveworkspace.com",
+      "recipientTypeDetails": "SharedMailbox",
+      "hiddenFromAddressLists": true,
+      "retainDeletedItemsFor": "14.00:00:00",
+      "litigationHoldEnabled": false
+    }
+  },
+  "steps": [
+    {
+      "stepNumber": 1,
+      "name": "Capture user metadata snapshot",
+      "status": "success",
+      "critical": true,
+      "startedAt": "2026-04-28T16:42:33.970579Z",
+      "completedAt": "2026-04-28T16:42:37.985051Z",
+      "durationMs": 4014.472,
+      "error": null,
+      "details": {
+        "items": [],
+        "groupCount": 1,
+        "licenseCount": 0,
+        "roleCount": 0,
+        "mfaCount": 1
+      }
+    },
+    {
+      "stepNumber": 2,
+      "name": "Disable sign-in",
+      "status": "success",
+      "critical": true,
+      "startedAt": "2026-04-28T16:42:37.996478Z",
+      "completedAt": "2026-04-28T16:42:37.997114Z",
+      "durationMs": 0.636,
+      "error": null,
+      "details": {
+        "items": []
+      }
+    },
+    {
+      "stepNumber": 3,
+      "name": "Revoke all active sessions",
+      "status": "success",
+      "critical": false,
+      "startedAt": "2026-04-28T16:42:37.997276Z",
+      "completedAt": "2026-04-28T16:42:37.997461Z",
+      "durationMs": 0.185,
+      "error": null,
+      "details": {
+        "items": []
+      }
+    },
+    {
+      "stepNumber": 4,
+      "name": "Remove from admin roles",
+      "status": "success",
+      "critical": false,
+      "startedAt": "2026-04-28T16:42:37.997578Z",
+      "completedAt": "2026-04-28T16:42:37.998539Z",
+      "durationMs": 0.961,
+      "error": null,
+      "details": {
+        "items": []
+      }
+    },
+    {
+      "stepNumber": 5,
+      "name": "Remove all MFA methods",
+      "status": "success",
+      "critical": false,
+      "startedAt": "2026-04-28T16:42:37.998766Z",
+      "completedAt": "2026-04-28T16:42:43.070615Z",
+      "durationMs": 5071.849,
+      "error": null,
+      "details": {
+        "items": []
+      }
+    },
+    {
+      "stepNumber": 6,
+      "name": "Remove from all groups",
+      "status": "success",
+      "critical": false,
+      "startedAt": "2026-04-28T16:42:43.071628Z",
+      "completedAt": "2026-04-28T16:42:43.076692Z",
+      "durationMs": 5.064,
+      "error": null,
+      "details": {
+        "items": [
+          {
+            "groupId": "4e819ec9-e00c-4e85-85ca-00a15fa38da2",
+            "displayName": "All Users",
+            "method": "Graph",
+            "status": "dry-run",
+            "error": null
+          }
+        ]
+      }
+    },
+    {
+      "stepNumber": 7,
+      "name": "Hide from GAL",
+      "status": "success",
+      "critical": false,
+      "startedAt": "2026-04-28T16:42:43.077212Z",
+      "completedAt": "2026-04-28T16:42:43.077783Z",
+      "durationMs": 0.571,
+      "error": null,
+      "details": {
+        "items": []
+      }
+    },
+    {
+      "stepNumber": 8,
+      "name": "Set mailbox retention (3650d)",
+      "status": "success",
+      "critical": false,
+      "startedAt": "2026-04-28T16:42:43.078031Z",
+      "completedAt": "2026-04-28T16:42:43.078282Z",
+      "durationMs": 0.251,
+      "error": null,
+      "details": {
+        "items": []
+      }
+    },
+    {
+      "stepNumber": 9,
+      "name": "Convert mailbox to shared",
+      "status": "success",
+      "critical": true,
+      "startedAt": "2026-04-28T16:42:43.078455Z",
+      "completedAt": "2026-04-28T16:42:43.078699Z",
+      "durationMs": 0.244,
+      "error": null,
+      "details": {
+        "items": []
+      }
+    },
+    {
+      "stepNumber": 10,
+      "name": "Delegate shared mailbox",
+      "status": "success",
+      "critical": false,
+      "startedAt": "2026-04-28T16:42:43.0789Z",
+      "completedAt": "2026-04-28T16:42:43.08059Z",
+      "durationMs": 1.69,
+      "error": null,
+      "details": {
+        "items": [
+          {
+            "permission": "FullAccess",
+            "status": "dry-run"
+          },
+          {
+            "permission": "SendAs",
+            "status": "dry-run"
+          }
+        ]
+      }
+    },
+    {
+      "stepNumber": 11,
+      "name": "Grant OneDrive access to delegate",
+      "status": "failure",
+      "critical": false,
+      "startedAt": "2026-04-28T16:42:43.081136Z",
+      "completedAt": "2026-04-28T16:42:49.822613Z",
+      "durationMs": 6741.477,
+      "error": {
+        "message": "OneDrive not provisioned for aadityaraj@bhiveworkspace.com. The user may never have signed into OneDrive. Grant access manually once the drive is provisioned.",
+        "type": "System.Management.Automation.RuntimeException",
+        "stackTrace": "at Invoke-StepGrantOneDriveAccess, /Users/gaurav/Gorld/Projects/BHIVE/MS365Tools/offboard.ps1: line 1347\nat <ScriptBlock>, /Users/gaurav/Gorld/Projects/BHIVE/MS365Tools/offboard.ps1: line 1475\nat Invoke-Flow, /Users/gaurav/Gorld/Projects/BHIVE/MS365Tools/offboard.ps1: line 1533\nat Show-MainMenu, /Users/gaurav/Gorld/Projects/BHIVE/MS365Tools/offboard.ps1: line 1881\nat Main, /Users/gaurav/Gorld/Projects/BHIVE/MS365Tools/offboard.ps1: line 1993\nat <ScriptBlock>, /Users/gaurav/Gorld/Projects/BHIVE/MS365Tools/offboard.ps1: line 2000\nat <ScriptBlock>, <No file>: line 1"
+      },
+      "details": {
+        "items": []
+      }
+    },
+    {
+      "stepNumber": 12,
+      "name": "Remove all licenses",
+      "status": "success",
+      "critical": false,
+      "startedAt": "2026-04-28T16:42:49.826309Z",
+      "completedAt": "2026-04-28T16:42:49.837899Z",
+      "durationMs": 11.59,
+      "error": null,
+      "details": {
+        "items": []
+      }
+    }
+  ],
+  "summary": {
+    "totalSteps": 12,
+    "succeeded": 11,
+    "failed": 1,
+    "skipped": 0,
+    "partial": 0,
+    "overallStatus": "completed_with_errors"
+  },
+  "webhook": {
+    "configured": false,
+    "url": null,
+    "delivered": false,
+    "responseCode": null,
+    "deliveredAt": null
+  }
+}

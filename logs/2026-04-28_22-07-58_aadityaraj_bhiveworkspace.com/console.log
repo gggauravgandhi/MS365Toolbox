@@ -1,0 +1,28 @@
+**********************
+PowerShell transcript start
+Start time: 20260428220758
+Username: Gs-MacBook-Pro\gaurav
+RunAs User: Gs-MacBook-Pro\gaurav
+Configuration Name: 
+Machine: Gs-MacBook-Pro (Unix 26.3.0)
+Host Application: /opt/homebrew/Cellar/powershell/7.6.1_1/libexec/pwsh.dll
+Process ID: 9912
+PSVersion: 7.6.1
+PSEdition: Core
+GitCommitId: 7.6.1
+OS: macOS 26.3.0
+Platform: Unix
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1, 6.0, 7.0
+PSRemotingProtocolVersion: 2.4
+SerializationVersion: 1.1.0.1
+WSManStackVersion: 3.0
+**********************
+PS>TerminatingError(Invoke-StepCaptureMetadata): "The term 'Get-MgRoleManagementDirectoryRoleAssignment' is not recognized as a name of a cmdlet, function, script file, or executable program.
+Check the spelling of the name, or if a path was included, verify that the path is correct and try again."
+>> TerminatingError(Invoke-StepCaptureMetadata): "The term 'Get-MgRoleManagementDirectoryRoleAssignment' is not recognized as a name of a cmdlet, function, script file, or executable program.
+Check the spelling of the name, or if a path was included, verify that the path is correct and try again."
+PS>TerminatingError(Show-FinalSummary): "Method invocation failed because [Spectre.Console.Table] does not contain a method named 'AddRow'."
+**********************
+PowerShell transcript end
+End time: 20260428220759
+**********************
