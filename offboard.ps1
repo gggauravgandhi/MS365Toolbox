@@ -57,6 +57,7 @@ $script:MODULE_REQUIREMENTS = [ordered]@{
     'ExchangeOnlineManagement'                     = '3.6.0'
     'Microsoft.Graph.Authentication'               = $null
     'Microsoft.Graph.Users'                        = $null
+    'Microsoft.Graph.Users.Actions'                = $null  # Set-MgUserLicense lives here
     'Microsoft.Graph.Groups'                       = $null
     'Microsoft.Graph.Identity.SignIns'             = $null
     'Microsoft.Graph.Identity.DirectoryManagement' = $null
