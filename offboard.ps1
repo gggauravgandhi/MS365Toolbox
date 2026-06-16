@@ -24,6 +24,18 @@
 
 #Requires -Version 7.0
 
+param(
+    # Path to a CSV/text file of users to offboard sequentially (Flow v1).
+    # When supplied, the tool skips the interactive menu and runs batch mode.
+    # Accepts either a headered CSV with an Email/UserPrincipalName/UPN column,
+    # or a plain one-email-per-line text file. Blank lines and #-comments ignored.
+    [Parameter()] [string] $CsvPath,
+
+    # Run the batch in dry-run mode (no changes). If omitted, batch mode prompts
+    # once interactively. Ignored in interactive menu mode.
+    [Parameter()] [switch] $DryRun
+)
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
@@ -52,6 +64,10 @@ $script:MODULE_REQUIREMENTS = [ordered]@{
     'Microsoft.PowerShell.ConsoleGuiTools'         = $null
     'PwshSpectreConsole'                           = $null
 }
+
+# Fallback delegate for batch Flow v1 when a user has no manager in Graph.
+# Their mailbox + OneDrive are reassigned here instead.
+$script:BATCH_DELEGATE_FALLBACK = 'archives@bhvieworkspace.com'
 
 $script:GRAPH_SCOPES = @(
     'User.ReadWrite.All'
@@ -637,7 +653,7 @@ function New-RunContext {
         so Set-StrictMode never complains about missing properties.
     #>
     return [PSCustomObject]@{
-        # ── Auth (populated in Connect-Graph / Connect-Exchange) ───────────
+        # ── Auth (populated in Connect-GraphSession / Connect-Exchange) ────
         adminUpn     = ''
         adminName    = ''     # same as UPN until enriched
         tenantId     = ''
@@ -663,7 +679,7 @@ function New-RunContext {
     }
 }
 
-function Connect-Graph {
+function Connect-GraphSession {
     <#
     .SYNOPSIS
         Opens a browser-based Microsoft Graph login, then populates $Ctx with
@@ -1954,10 +1970,375 @@ function Show-MainMenu {
 }
 
 # ══════════════════════════════════════════════════════════════════════════════
+# SECTION 11.5 — CSV batch mode (sequential Flow v1)
+# ══════════════════════════════════════════════════════════════════════════════
+
+function Get-CsvField {
+    <#
+    .SYNOPSIS
+        Reads the first non-empty value among $Names from an Import-Csv row.
+        Property lookup is case-insensitive. Returns $null when none are set.
+        Guards against Set-StrictMode throwing on absent properties by using
+        PSObject.Properties rather than direct member access.
+    #>
+    param([Parameter(Mandatory)] $Row, [Parameter(Mandatory)] [string[]] $Names)
+
+    foreach ($n in $Names) {
+        $prop = $Row.PSObject.Properties[$n]
+        if ($prop -and -not [string]::IsNullOrWhiteSpace([string]$prop.Value)) {
+            return ([string]$prop.Value).Trim()
+        }
+    }
+    return $null
+}
+
+function Get-BatchUpnFromCsv {
+    <#
+    .SYNOPSIS
+        Parses the input file into an ordered, de-duplicated list of UPNs/emails.
+
+        Detects a header line containing Email / UserPrincipalName / UPN / Mail and
+        parses with Import-Csv; otherwise treats each line as a single email
+        (first comma-field if multiple). Blank lines and #-comments are ignored.
+        Throws if the file is missing or yields zero usable entries.
+    #>
+    param([Parameter(Mandatory)] [string] $Path)
+
+    if (-not (Test-Path -LiteralPath $Path)) {
+        throw "CSV file not found: $Path"
+    }
+
+    $raw = @(Get-Content -LiteralPath $Path -ErrorAction Stop)
+    if ($raw.Count -eq 0) {
+        throw "Input file is empty: $Path"
+    }
+
+    $result = [System.Collections.Generic.List[string]]::new()
+    $seen   = [System.Collections.Generic.HashSet[string]]::new(
+        [System.StringComparer]::OrdinalIgnoreCase)
+
+    $hasHeader = $raw[0] -match '(?i)\b(email|userprincipalname|upn|mail)\b'
+
+    if ($hasHeader) {
+        foreach ($row in (Import-Csv -LiteralPath $Path)) {
+            $email = Get-CsvField -Row $row -Names @('Email', 'UserPrincipalName', 'UPN', 'Mail')
+            if ($email -and $seen.Add($email)) { $result.Add($email) }
+        }
+    } else {
+        foreach ($line in $raw) {
+            $trimmed = $line.Trim()
+            if ($trimmed -eq '' -or $trimmed.StartsWith('#')) { continue }
+            $email = (($trimmed -split ',')[0]).Trim().Trim('"')
+            if ($email -and $seen.Add($email)) { $result.Add($email) }
+        }
+    }
+
+    if ($result.Count -eq 0) {
+        throw "No usable email addresses found in: $Path"
+    }
+
+    return $result
+}
+
+function Resolve-UserByUpn {
+    <#
+    .SYNOPSIS
+        Resolves a UPN/email to a target object matching Select-User's shape
+        (id, upn, displayName, department, jobTitle, mail, manager). Tries
+        userPrincipalName first, then mail. Returns $null if not found.
+    #>
+    param([Parameter(Mandatory)] [string] $Upn)
+
+    # Escape single quotes for the OData filter to avoid breaking the query.
+    $safe   = $Upn -replace "'", "''"
+    $fields = 'Id,DisplayName,UserPrincipalName,Mail,JobTitle,Department'
+
+    $user = $null
+    try {
+        $user = Get-MgUser -Filter "userPrincipalName eq '$safe'" -Property $fields -ErrorAction Stop |
+            Select-Object -First 1
+    } catch { }
+
+    if (-not $user) {
+        try {
+            $user = Get-MgUser -Filter "mail eq '$safe'" -Property $fields -ErrorAction Stop |
+                Select-Object -First 1
+        } catch { }
+    }
+
+    if (-not $user) { return $null }
+
+    # Manager (best-effort — same logic as Select-User).
+    $manager = $null
+    try {
+        $mgrObj  = Get-MgUserManager -UserId $user.Id -ErrorAction Stop
+        $manager = [PSCustomObject]@{
+            id          = $mgrObj.Id
+            upn         = (Resolve-GraphProp $mgrObj.AdditionalProperties 'userPrincipalName' '')
+            displayName = (Resolve-GraphProp $mgrObj.AdditionalProperties 'displayName'       '')
+        }
+    } catch { }
+
+    return [PSCustomObject]@{
+        id          = $user.Id
+        upn         = $user.UserPrincipalName
+        displayName = $user.DisplayName
+        department  = $user.Department
+        jobTitle    = $user.JobTitle
+        mail        = $user.Mail
+        manager     = $manager
+    }
+}
+
+function Resolve-BatchDelegate {
+    <#
+    .SYNOPSIS
+        Picks the Flow v1 delegate for a batch target: the user's manager when
+        present, otherwise the configured fallback ($BATCH_DELEGATE_FALLBACK).
+        Returns a delegateTarget object (id, upn, displayName) plus a 'source'
+        tag for the confirmation display. The fallback is resolved through Graph
+        so its id/displayName are populated when the mailbox exists; if it cannot
+        be resolved the email is still used so the step runs and logs any failure.
+    #>
+    param([Parameter(Mandatory)] [PSCustomObject] $Target)
+
+    if ($Target.manager -and -not [string]::IsNullOrWhiteSpace($Target.manager.upn)) {
+        return [PSCustomObject]@{
+            id          = $Target.manager.id
+            upn         = $Target.manager.upn
+            displayName = $Target.manager.displayName
+            source      = 'manager'
+        }
+    }
+
+    $fallback = Resolve-UserByUpn $script:BATCH_DELEGATE_FALLBACK
+    if ($fallback) {
+        return [PSCustomObject]@{
+            id          = $fallback.id
+            upn         = $fallback.upn
+            displayName = $fallback.displayName
+            source      = 'fallback'
+        }
+    }
+
+    return [PSCustomObject]@{
+        id          = $null
+        upn         = $script:BATCH_DELEGATE_FALLBACK
+        displayName = $script:BATCH_DELEGATE_FALLBACK
+        source      = 'fallback (unresolved in directory)'
+    }
+}
+
+function Show-BatchConfirmation {
+    <#
+    .SYNOPSIS
+        Shows the full batch (resolved users + their delegates), any unresolved
+        rows, the flow, and the dry-run mode, then requires a single 4-char code
+        to proceed. Returns $true on confirm, $false on cancel. One gate for the
+        whole batch — there is no per-user confirmation in batch mode.
+    #>
+    param(
+        [Parameter(Mandatory)] [object[]] $Entries,
+        [Parameter()]          [string[]] $Unresolved = @(),
+        [Parameter(Mandatory)] [bool]     $DryRun
+    )
+
+    $chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+    $code  = -join (1..4 | ForEach-Object { $chars[(Get-Random -Maximum $chars.Length)] })
+
+    $dryRunLine = if ($DryRun) {
+        '[yellow]YES — read-only, no changes will be made[/]'
+    } else {
+        '[red bold]NO — live run, changes will be applied[/]'
+    }
+
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $lines.Add("[white]Flow:[/]     Flow v1 — Full Offboarding (12 steps), run sequentially")
+    $lines.Add("[white]Dry run:[/]  $dryRunLine")
+    $lines.Add("[white]Users:[/]    $($Entries.Count)")
+    $lines.Add('')
+
+    $i = 0
+    foreach ($e in $Entries) {
+        $i++
+        $u  = [Spectre.Console.Markup]::Escape($e.target.displayName)
+        $uu = [Spectre.Console.Markup]::Escape($e.target.upn)
+        $d  = [Spectre.Console.Markup]::Escape($e.delegate.displayName)
+        $ds = [Spectre.Console.Markup]::Escape($e.delegate.source)
+        $lines.Add("  [grey][[$i]][/] [green]$u[/] [grey]($uu)[/]")
+        $lines.Add("       [grey]-> delegate:[/] [cyan]$d[/] [grey]($ds)[/]")
+    }
+
+    if ($Unresolved.Count -gt 0) {
+        $lines.Add('')
+        $lines.Add("[yellow]Not found in directory (will be SKIPPED):[/]")
+        foreach ($x in $Unresolved) {
+            $lines.Add("  [yellow]• $([Spectre.Console.Markup]::Escape($x))[/]")
+        }
+    }
+
+    $lines.Add('')
+    $lines.Add("[white bold]Confirmation code:[/]  [cyan bold]$([Spectre.Console.Markup]::Escape($code))[/]")
+
+    $panel = [Spectre.Console.Panel]::new(($lines -join "`n"))
+    $panel.Header      = [Spectre.Console.PanelHeader]::new(' Confirm Batch Offboarding ')
+    $panel.Border      = [Spectre.Console.BoxBorder]::Rounded
+    $panel.BorderStyle = [Spectre.Console.Style]::new([Spectre.Console.Color]::Yellow)
+    $panel.Padding     = [Spectre.Console.Padding]::new(2, 1, 2, 1)
+
+    [Spectre.Console.AnsiConsole]::WriteLine('')
+    [Spectre.Console.AnsiConsole]::Write($panel)
+    [Spectre.Console.AnsiConsole]::WriteLine('')
+
+    $typed = Read-Host 'Type the code above exactly to run the batch (anything else cancels)'
+    if (-not [string]::Equals($typed, $code, [StringComparison]::Ordinal)) {
+        [Spectre.Console.AnsiConsole]::MarkupLine('[yellow]Code did not match — batch cancelled.[/]')
+        return $false
+    }
+    return $true
+}
+
+function Invoke-BatchOffboard {
+    <#
+    .SYNOPSIS
+        Batch entry point. Parses the CSV, resolves every user and delegate,
+        confirms once, then runs Flow v1 sequentially per user — each with its
+        own log folder, audit.json, transcript, and webhook POST. Prints a
+        roll-up of per-user outcomes at the end.
+    #>
+    param(
+        [Parameter(Mandatory)] [PSCustomObject] $Ctx,
+        [Parameter(Mandatory)] [string]         $CsvPath,
+        [Parameter()]          [bool]           $DryRunSwitch = $false,
+        [Parameter()]          [bool]           $DryRunSpecified = $false
+    )
+
+    Show-SpectreRule -Title 'Batch Offboarding (CSV)' -Color ([Spectre.Console.Color]::Cyan1)
+    [Spectre.Console.AnsiConsole]::WriteLine('')
+
+    $upns = Get-BatchUpnFromCsv -Path $CsvPath
+    [Spectre.Console.AnsiConsole]::MarkupLine(
+        "[grey]Read $($upns.Count) address(es) from $([Spectre.Console.Markup]::Escape($CsvPath)). Resolving against the directory ...[/]"
+    )
+
+    $entries    = [System.Collections.Generic.List[object]]::new()
+    $unresolved = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($upn in $upns) {
+        $target = Resolve-UserByUpn $upn
+        if (-not $target) {
+            $unresolved.Add($upn)
+            continue
+        }
+        $delegate = Resolve-BatchDelegate -Target $target
+        $entries.Add([PSCustomObject]@{ target = $target; delegate = $delegate })
+    }
+
+    if ($entries.Count -eq 0) {
+        [Spectre.Console.AnsiConsole]::MarkupLine('[red]None of the supplied addresses resolved to a directory user. Nothing to do.[/]')
+        return
+    }
+
+    # Dry-run: honour -DryRun if it was passed on the command line, else ask once.
+    $dryRun = if ($DryRunSpecified) { $DryRunSwitch } else { Show-DryRunPrompt }
+
+    if (-not (Show-BatchConfirmation -Entries $entries.ToArray() -Unresolved $unresolved.ToArray() -DryRun $dryRun)) {
+        return
+    }
+
+    $rollup = [System.Collections.Generic.List[object]]::new()
+
+    foreach ($entry in $entries) {
+        $Ctx.flow           = 'v1'
+        $Ctx.target         = $entry.target
+        $Ctx.delegateTarget = $entry.delegate
+        $Ctx.dryRun         = $dryRun
+        $Ctx.haltFlow       = $false
+
+        [Spectre.Console.AnsiConsole]::WriteLine('')
+        Show-SpectreRule -Title "Offboarding $($entry.target.displayName)" -Color ([Spectre.Console.Color]::Cyan1)
+
+        $status = 'unknown'
+        try {
+            New-LogFolder      -Ctx $Ctx
+            New-AuditLog       -Ctx $Ctx
+            Start-RunTranscript -LogDir $Ctx.logDir
+
+            try {
+                Invoke-Flow         -Ctx $Ctx -FlowDef $script:FLOW_V1
+                Update-AuditSummary -Ctx $Ctx
+                Write-AuditLog      -Ctx $Ctx
+                Send-Webhook        -Ctx $Ctx
+                Write-AuditLog      -Ctx $Ctx
+                Show-FinalSummary   -Ctx $Ctx
+                $status = if ($Ctx.auditLog.summary) { $Ctx.auditLog.summary.overallStatus } else { 'unknown' }
+            } catch {
+                [Spectre.Console.AnsiConsole]::MarkupLine(
+                    "[red]Unexpected error: $([Spectre.Console.Markup]::Escape($_.Exception.Message))[/]"
+                )
+                try { Update-AuditSummary -Ctx $Ctx } catch { }
+                try { Write-AuditLog -Ctx $Ctx } catch { }
+                $status = 'error'
+            } finally {
+                Stop-RunTranscript
+            }
+        } catch {
+            # Failure setting up logging for this user — record and continue.
+            [Spectre.Console.AnsiConsole]::MarkupLine(
+                "[red]Could not start run for $([Spectre.Console.Markup]::Escape($entry.target.upn)): $([Spectre.Console.Markup]::Escape($_.Exception.Message))[/]"
+            )
+            $status = 'error'
+        }
+
+        $rollup.Add([PSCustomObject]@{
+            upn    = $entry.target.upn
+            name   = $entry.target.displayName
+            status = $status
+            logDir = $Ctx.logDir
+        })
+
+        # Reset per-user state before the next iteration.
+        $Ctx.haltFlow       = $false
+        $Ctx.target         = $null
+        $Ctx.delegateTarget = $null
+        $Ctx.logDir         = ''
+        $Ctx.auditLog       = $null
+    }
+
+    # ── Batch roll-up ──────────────────────────────────────────────────────────
+    [Spectre.Console.AnsiConsole]::WriteLine('')
+    Show-SpectreRule -Title 'Batch Complete' -Color ([Spectre.Console.Color]::Cyan1)
+    foreach ($r in $rollup) {
+        $color = switch ($r.status) {
+            'success'               { 'green'  }
+            'completed_with_errors' { 'yellow' }
+            'halted'                { 'red'    }
+            'error'                 { 'red'    }
+            default                 { 'white'  }
+        }
+        $n = [Spectre.Console.Markup]::Escape($r.name)
+        $u = [Spectre.Console.Markup]::Escape($r.upn)
+        [Spectre.Console.AnsiConsole]::MarkupLine(
+            "  [$color]$($r.status.ToUpper())[/]  [white]$n[/] [grey]($u)[/]"
+        )
+    }
+    if ($unresolved.Count -gt 0) {
+        [Spectre.Console.AnsiConsole]::MarkupLine("  [yellow]SKIPPED (not found): $($unresolved.Count)[/]")
+    }
+    [Spectre.Console.AnsiConsole]::WriteLine('')
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
 # SECTION 12 — Entry point
 # ══════════════════════════════════════════════════════════════════════════════
 
 function Main {
+    param(
+        [Parameter()] [string] $CsvPath         = '',
+        [Parameter()] [bool]   $DryRunSwitch    = $false,
+        [Parameter()] [bool]   $DryRunSpecified = $false
+    )
+
     # ── Bootstrap ─────────────────────────────────────────────────────────────
     # Install-Prerequisites exits cleanly if anything was installed (restart
     # required). Returns normally only when all modules are present and correct.
@@ -1995,19 +2376,26 @@ function Main {
 
         # Auth sequence per spec section 3:
         #   Graph login → tenant confirmation → Exchange login → tool ready.
-        Connect-Graph    $ctx
+        Connect-GraphSession $ctx
         Confirm-Tenant   $ctx    # exits cleanly (via exit 0) if admin answers N
         Connect-Exchange $ctx
 
-        # Main menu loop — runs until the admin chooses Exit.
-        # TODO (chunk d): Select-User calls are inside Show-MainMenu's flow branches
-        # TODO (chunk e): Initialize-AuditLog; Start-RunTranscript inside Invoke-Flow
-        # TODO (chunk h): Invoke-Flow replaces stub branches in Show-MainMenu
-        Show-MainMenu $ctx
+        if ($CsvPath) {
+            # Non-interactive batch: Flow v1 sequentially over the CSV.
+            Invoke-BatchOffboard -Ctx $ctx `
+                                 -CsvPath $CsvPath `
+                                 -DryRunSwitch $DryRunSwitch `
+                                 -DryRunSpecified $DryRunSpecified
+        } else {
+            # Interactive main menu loop — runs until the admin chooses Exit.
+            Show-MainMenu $ctx
+        }
     } finally {
         # Disconnect-All runs on every exit path: normal return, exit, or throw.
         Disconnect-All
     }
 }
 
-Main
+Main -CsvPath $CsvPath `
+     -DryRunSwitch:([bool]$DryRun) `
+     -DryRunSpecified:($PSBoundParameters.ContainsKey('DryRun'))
