@@ -1226,10 +1226,28 @@ function Invoke-StepRemoveGroupMemberships {
         # Skip non-group directory objects (roles, devices) that may appear in memberOf.
         if ($group.odataType -ne '#microsoft.graph.group') { continue }
 
+        $hasTypes  = ($group.groupTypes -is [System.Collections.IEnumerable]) -and
+                     ($group.groupTypes -isnot [string])
+
+        # Dynamic groups compute membership from a rule — members cannot be removed
+        # manually (Graph returns Authorization_RequestDenied). They re-evaluate on
+        # their own once the account is disabled, so record as skipped, not failed.
+        $isDynamic = $hasTypes -and ($group.groupTypes -contains 'DynamicMembership')
+        if ($isDynamic) {
+            $Result.details.items.Add([PSCustomObject]@{
+                groupId     = $group.id
+                displayName = $group.displayName
+                method      = 'Graph'
+                status      = 'skipped'
+                error       = $null
+                reason      = 'dynamic membership — not manually removable'
+            })
+            continue
+        }
+
         # M365 (Unified) groups are Graph-managed even though they are mail-enabled.
         # All other mail-enabled groups (DLs, mail-enabled security) use Exchange.
-        $isUnified   = ($group.groupTypes -is [System.Collections.IEnumerable]) -and
-                       ($group.groupTypes -contains 'Unified')
+        $isUnified   = $hasTypes -and ($group.groupTypes -contains 'Unified')
         $useExchange = ($group.mailEnabled -eq $true) -and (-not $isUnified)
 
         $itemStatus = 'success'
