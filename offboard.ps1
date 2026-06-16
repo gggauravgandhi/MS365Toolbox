@@ -1160,20 +1160,6 @@ function Invoke-StepHideFromGal {
     $Result.status = 'success'
 }
 
-# ── Step 6 / 8 — Set mailbox retention ────────────────────────────────────────
-
-function Invoke-StepSetMailboxRetention {
-    param(
-        [Parameter(Mandatory)] [PSCustomObject] $Ctx,
-        [Parameter(Mandatory)] [PSCustomObject] $Result
-    )
-    if (-not $Ctx.dryRun) {
-        # 3650 days (~10 years) deleted-item retention per spec section 6.
-        Set-Mailbox -Identity $Ctx.target.upn -RetainDeletedItemsFor '3650.00:00:00' -ErrorAction Stop
-    }
-    $Result.status = 'success'
-}
-
 # ── Step 4 — Remove from admin roles ──────────────────────────────────────────
 
 function Invoke-StepRemoveAdminRoles {
@@ -1479,15 +1465,12 @@ $script:FLOW_LITE = @(
         Critical = $false
         Fn       = { param($C, $R) Invoke-StepHideFromGal $C $R }
     }
-    [PSCustomObject]@{
-        Number   = 6
-        Name     = 'Set mailbox retention (3650 days)'
-        Critical = $false
-        Fn       = { param($C, $R) Invoke-StepSetMailboxRetention $C $R }
-    }
+    # Mailbox-retention step removed: org-wide 3650-day Purview retention applies
+    # to all mailboxes by default, and RetainDeletedItemsFor caps at 30 days in EXO.
 )
 
-# Flow v1 — all 12 steps fully implemented.
+# Flow v1 — 11 steps. (Mailbox-retention step removed: org-wide 3650-day Purview
+# retention applies by default, and RetainDeletedItemsFor caps at 30 days in EXO.)
 $script:FLOW_V1 = @(
     [PSCustomObject]@{ Number = 1;  Name = 'Capture user metadata snapshot'; Critical = $true;  Fn = { param($C,$R) Invoke-StepCaptureMetadata       $C $R } }
     [PSCustomObject]@{ Number = 2;  Name = 'Disable sign-in';                Critical = $true;  Fn = { param($C,$R) Invoke-StepDisableSignIn           $C $R } }
@@ -1496,11 +1479,10 @@ $script:FLOW_V1 = @(
     [PSCustomObject]@{ Number = 5;  Name = 'Remove all MFA methods';         Critical = $false; Fn = { param($C,$R) Invoke-StepRemoveMfaMethods          $C $R } }
     [PSCustomObject]@{ Number = 6;  Name = 'Remove from all groups';         Critical = $false; Fn = { param($C,$R) Invoke-StepRemoveGroupMemberships   $C $R } }
     [PSCustomObject]@{ Number = 7;  Name = 'Hide from GAL';                  Critical = $false; Fn = { param($C,$R) Invoke-StepHideFromGal              $C $R } }
-    [PSCustomObject]@{ Number = 8;  Name = 'Set mailbox retention (3650d)';  Critical = $false; Fn = { param($C,$R) Invoke-StepSetMailboxRetention       $C $R } }
-    [PSCustomObject]@{ Number = 9;  Name = 'Convert mailbox to shared';      Critical = $true;  Fn = { param($C,$R) Invoke-StepConvertMailboxToShared    $C $R } }
-    [PSCustomObject]@{ Number = 10; Name = 'Delegate shared mailbox';        Critical = $false; Fn = { param($C,$R) Invoke-StepDelegateMailbox           $C $R } }
-    [PSCustomObject]@{ Number = 11; Name = 'Grant OneDrive access to delegate'; Critical = $false; Fn = { param($C,$R) Invoke-StepGrantOneDriveAccess $C $R } }
-    [PSCustomObject]@{ Number = 12; Name = 'Remove all licenses';            Critical = $false; Fn = { param($C,$R) Invoke-StepRemoveLicenses            $C $R } }
+    [PSCustomObject]@{ Number = 8;  Name = 'Convert mailbox to shared';      Critical = $true;  Fn = { param($C,$R) Invoke-StepConvertMailboxToShared    $C $R } }
+    [PSCustomObject]@{ Number = 9;  Name = 'Delegate shared mailbox';        Critical = $false; Fn = { param($C,$R) Invoke-StepDelegateMailbox           $C $R } }
+    [PSCustomObject]@{ Number = 10; Name = 'Grant OneDrive access to delegate'; Critical = $false; Fn = { param($C,$R) Invoke-StepGrantOneDriveAccess $C $R } }
+    [PSCustomObject]@{ Number = 11; Name = 'Remove all licenses';            Critical = $false; Fn = { param($C,$R) Invoke-StepRemoveLicenses            $C $R } }
 )
 
 # ══════════════════════════════════════════════════════════════════════════════
