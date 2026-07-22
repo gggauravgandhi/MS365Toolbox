@@ -2,4 +2,9 @@
 logs/*
 !logs/.gitkeep
 aispace/*
-users.txt
+
+# Local offboarding input lists and run reports — these contain real employee
+# names and email addresses. This repo is public; never commit them.
+users*.txt
+execution_status_*.md
+todo.md
