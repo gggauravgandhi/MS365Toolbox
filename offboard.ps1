@@ -68,7 +68,7 @@ $script:MODULE_REQUIREMENTS = [ordered]@{
 
 # Fallback delegate for batch Flow v1 when a user has no manager in Graph.
 # Their mailbox + OneDrive are reassigned here instead.
-$script:BATCH_DELEGATE_FALLBACK = 'archives@bhvieworkspace.com'
+$script:BATCH_DELEGATE_FALLBACK = 'archives@bhiveworkspace.com'
 
 $script:GRAPH_SCOPES = @(
     'User.ReadWrite.All'
