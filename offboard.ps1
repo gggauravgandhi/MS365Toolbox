@@ -2038,7 +2038,9 @@ function Get-BatchUpnFromCsv {
         throw "No usable email addresses found in: $Path"
     }
 
-    return $result
+    # Comma prevents PowerShell unrolling a single-entry list to a bare string,
+    # which would make $upns.Count throw under Set-StrictMode -Version Latest.
+    return ,$result
 }
 
 function Resolve-UserByUpn {
