@@ -1445,6 +1445,33 @@ function Invoke-StepRemoveLicenses {
     $Result.status = if ($anyFailed) { 'partial' } else { 'success' }
 }
 
+# ── Step 12 — Remove reporting manager ────────────────────────────────────────
+
+function Invoke-StepRemoveManager {
+    <#
+    .SYNOPSIS
+        Clears the target's manager relationship (DELETE /users/{id}/manager/$ref).
+        The old manager is preserved in metadataSnapshot.manager for the audit trail.
+        Runs last: Resolve-BatchDelegate and the metadata snapshot both read
+        $Ctx.target.manager before the flow starts, so nothing downstream needs it.
+    #>
+    param(
+        [Parameter(Mandatory)] [PSCustomObject] $Ctx,
+        [Parameter(Mandatory)] [PSCustomObject] $Result
+    )
+
+    # No manager set — DELETE would 404 and record a false failure.
+    if (-not $Ctx.target.manager) {
+        $Result.status = 'success'
+        return
+    }
+
+    if (-not $Ctx.dryRun) {
+        Remove-MgUserManagerByRef -UserId $Ctx.target.id -Confirm:$false -ErrorAction Stop
+    }
+    $Result.status = 'success'
+}
+
 # ══════════════════════════════════════════════════════════════════════════════
 # SECTION 10 — Flow definitions
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1488,7 +1515,7 @@ $script:FLOW_LITE = @(
     # to all mailboxes by default, and RetainDeletedItemsFor caps at 30 days in EXO.
 )
 
-# Flow v1 — 11 steps. (Mailbox-retention step removed: org-wide 3650-day Purview
+# Flow v1 — 12 steps. (Mailbox-retention step removed: org-wide 3650-day Purview
 # retention applies by default, and RetainDeletedItemsFor caps at 30 days in EXO.)
 $script:FLOW_V1 = @(
     [PSCustomObject]@{ Number = 1;  Name = 'Capture user metadata snapshot'; Critical = $true;  Fn = { param($C,$R) Invoke-StepCaptureMetadata       $C $R } }
@@ -1502,6 +1529,7 @@ $script:FLOW_V1 = @(
     [PSCustomObject]@{ Number = 9;  Name = 'Delegate shared mailbox';        Critical = $false; Fn = { param($C,$R) Invoke-StepDelegateMailbox           $C $R } }
     [PSCustomObject]@{ Number = 10; Name = 'Grant OneDrive access to delegate'; Critical = $false; Fn = { param($C,$R) Invoke-StepGrantOneDriveAccess $C $R } }
     [PSCustomObject]@{ Number = 11; Name = 'Remove all licenses';            Critical = $false; Fn = { param($C,$R) Invoke-StepRemoveLicenses            $C $R } }
+    [PSCustomObject]@{ Number = 12; Name = 'Remove reporting manager';       Critical = $false; Fn = { param($C,$R) Invoke-StepRemoveManager             $C $R } }
 )
 
 # ══════════════════════════════════════════════════════════════════════════════
